@@ -1,3 +1,4 @@
+import { drawAir, refreshAir } from "./air.mjs";
 import {
   date,
   clock,
@@ -268,8 +269,10 @@ function fuelRow(label, station, attributes) {
 const fuelHead =
   '<div class="fuel-row fuel-head"><span>Місто</span><span>А-95</span><span>Дизель</span><span>Газ</span></div>';
 function fuelOverview(lists) {
-  const networkRate = lists.every(list =>
-    list.find(s => s.chain === "marshal")?.fuels.every(f => !f?.price || f.scope === "chain")
+  const networkRate = lists.every((list) =>
+    list
+      .find((s) => s.chain === "marshal")
+      ?.fuels.every((f) => !f?.price || f.scope === "chain"),
   );
   const rows = lists
     .map((list, i) => {
@@ -281,7 +284,8 @@ function fuelOverview(lists) {
     .join("");
   return (
     '<article class="card board"><div class="row"><h3>Marshal</h3><small>' +
-    (networkRate ? "Ціна мережі · " : "") + "₴/л</small></div>" +
+    (networkRate ? "Ціна мережі · " : "") +
+    "₴/л</small></div>" +
     (rows ? fuelHead + rows : "Немає цін") +
     "</article>"
   );
@@ -541,7 +545,8 @@ function render() {
     .join("");
   main.innerHTML =
     page === 0
-      ? currency() +
+      ? '<section id="air" class="card" aria-label="Повітряні тривоги"></section>' +
+        currency() +
         header("Погода зараз", 2) +
         '<div class="grid twins">' +
         sky(0) +
@@ -558,13 +563,20 @@ function render() {
           : '<h2 class="section">Графік відключень</h2>' +
             week(true) +
             power(lightDay);
+  if (page === 0) {
+    drawAir(data);
+    refreshAir();
+  }
 }
 document.onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
   if (b.id === "info") return $("dialog").showModal();
-  if (b.id === "reload") return refresh();
+  if (b.id === "reload") {
+    refreshAir();
+    return refresh();
+  }
   if (d.page != null) {
     if (+d.page === 1 && page === 0) {
       network = "";
@@ -617,7 +629,8 @@ async function refresh() {
       [
         "market",
         location.hostname.endsWith("github.io")
-          ? "https://raw.githubusercontent.com/sportsite7-ctrl/all/refs/heads/feed/state.json?t=" + Math.floor(Date.now() / 300000)
+          ? "https://raw.githubusercontent.com/sportsite7-ctrl/all/refs/heads/feed/state.json?t=" +
+            Math.floor(Date.now() / 300000)
           : "./api/data",
       ],
     ].map(async ([k, url]) => {
@@ -626,7 +639,7 @@ async function refresh() {
         if (k === "market") {
           const m = r.data || r;
           if (!m.usd || !m.fuel) throw Error();
-          for (const id of ["usd", "fuel", "notice"])
+          for (const id of ["usd", "fuel", "notice", "air", "reports"])
             data[id] = m[id]?.value ? m[id] : { ...data[id], failed: true };
         } else {
           if (k === "power" ? !r.fact?.data : !r.daily?.time || !r.hourly?.time)
@@ -634,7 +647,9 @@ async function refresh() {
           data[k] = { value: r, at: Date.now() };
         }
       } catch {
-        for (const id of k === "market" ? ["fuel", "usd"] : [k])
+        for (const id of k === "market"
+          ? ["fuel", "usd", "air", "reports"]
+          : [k])
           data[id] = { ...data[id], failed: true };
       }
       if (!document.activeElement.matches("select")) render();
@@ -646,6 +661,18 @@ async function refresh() {
 }
 render();
 refresh();
+setInterval(refreshAir, 15000);
+window.addEventListener("offline", () => drawAir());
+window.addEventListener("online", () => {
+  refreshAir();
+  refresh();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    drawAir();
+    refreshAir();
+  }
+});
 setInterval(() => {
   if (!document.hidden) refresh();
 }, 300000);

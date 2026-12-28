@@ -526,3 +526,53 @@ dialog h3 {
     opacity: 0.6;
   }
 }
+#air {
+  margin-bottom: 14px;
+}
+#air h2 {
+  font-size: 19px;
+}
+#air > small {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.air-line {
+  border-bottom: 1px solid #dae5e5;
+  padding: 10px 0;
+}
+.air-line p {
+  margin-top: 5px;
+  font-size: 14px;
+}
+.air-line small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.air-status {
+  text-align: right;
+  font-weight: 700;
+  font-size: 14px;
+  color: #405762;
+}
+.air-status.alarm {
+  color: #ab172d;
+}
+.air-status.caution {
+  color: #874800;
+}
+.air-status.alarm,
+.air-status.caution {
+  border-right: 4px solid currentColor;
+  padding-right: 8px;
+}
+@media (max-width: 360px) {
+  #air.card {
+    padding: 12px;
+  }
+  .air-line small {
+    font-size: 12px;
+  }
+  .air-line .row {
+    gap: 4px;
+  }
+}
