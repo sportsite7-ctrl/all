@@ -637,7 +637,23 @@ async function refresh() {
       try {
         const r = await get(url);
         if (k === "market") {
-          const m = r.data || r;
+          let m = r.data || r;
+          if (location.hostname.endsWith("github.io") &&
+              (!m.air?.at || Date.now() - m.air.at > 300000)) {
+            try {
+              const latest = await fetch("https://api.github.com/repos/sportsite7-ctrl/all/contents/state.json?ref=feed", {
+                headers: { Accept: "application/vnd.github.raw+json" },
+                signal: AbortSignal.timeout(5000),
+                cache: "no-store",
+              });
+              if (latest.ok) {
+                const fresh = (await latest.json()).data;
+                if (fresh?.air?.at > (m.air?.at || 0)) m = fresh;
+              }
+            } catch {
+              // Keep the timestamped snapshot when the second source is unavailable.
+            }
+          }
           if (!m.usd || !m.fuel) throw Error();
           for (const id of ["usd", "fuel", "notice", "air", "reports"])
             data[id] = m[id]?.value ? m[id] : { ...data[id], failed: true };
