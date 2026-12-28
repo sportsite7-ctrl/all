@@ -32,7 +32,18 @@ const time = (m) =>
 const warn = (s) => '<div class="warn">' + s + "</div>";
 const link = (url, s) =>
   '<a target="_blank" rel="noopener" href="' + url + '">' + s + " ↗</a>";
-let data = JSON.parse(localStorage.poruch || "{}"),
+function readCache() {
+  try {
+    const saved = JSON.parse(localStorage.poruch || "{}");
+    if (saved && typeof saved === "object" && !Array.isArray(saved))
+      return saved;
+  } catch {
+    // A damaged cache can be replaced on the next refresh.
+  }
+  return {};
+}
+let data = readCache(),
+  fuelCity = 0,
   busy = false,
   page = 0,
   city = 0,
@@ -46,7 +57,9 @@ const header = (s, i) =>
   s +
   '</h2><button class="link" data-page="' +
   i +
-  '">Детальніше →</button></div>';
+  '">' +
+  ["", "Усі АЗС", "На тиждень", "Графік"][i] +
+  " →</button></div>";
 const missing = (k) =>
   data[k]?.failed ? "Не вдалося отримати дані" : "Оновлення…";
 const stale = (x, limit = 900000) =>
@@ -60,19 +73,12 @@ function currency() {
   const x = data.usd,
     u = x?.value;
   return (
-    '<article class="money card"><svg viewBox="0 0 350 200">' +
-    Array.from(
-      { length: 35 },
-      (_, i) =>
-        '<ellipse cx="225" cy="99" rx="166" ry="63" fill="none" stroke="#9bfccc" transform="rotate(' +
-        i * 4 +
-        ' 225 99)"/>',
-    ).join("") +
-    '</svg><div class="row"><h3>Ощадбанк · USD</h3><span>Для карток</span></div><div class="grid twins"><div><small>Купівля, ₴</small><b>' +
+    '<article class="money card"><div class="row"><h3>Ощадбанк · USD</h3><span>Для карток</span></div>' +
+    '<div class="grid twins"><div><small>Купівля</small><b>' +
     money(u?.buy) +
-    "</b></div><div><small>Продаж, ₴</small><b>" +
+    " ₴</b></div><div><small>Продаж</small><b>" +
     money(u?.sell) +
-    "</b></div></div>" +
+    " ₴</b></div></div>" +
     (u
       ? stale(x) +
         (u.day !== date() ? warn("Курс за " + fmt(u.day)) : "") +
@@ -88,6 +94,9 @@ function currency() {
   );
 }
 function weather(c) {
+  if ([66, 67].includes(c)) return ["🌧️", "Крижаний дощ"];
+  if ([56, 57].includes(c)) return ["🌧️", "Крижана мряка"];
+  if ([96, 99].includes(c)) return ["⛈️", "Гроза з градом"];
   return c == null
     ? ["", "—"]
     : c === 0
@@ -112,7 +121,7 @@ function sky(i, d = 0) {
     w = x?.value,
     j = w?.daily.time.indexOf(days()[d]),
     ok = j >= 0;
-  const now = !d && w?.current.time.startsWith(date()),
+  const now = !d && w?.current?.time?.startsWith(date()),
     [icon, label] = weather(
       now ? w.current.weather_code : ok ? w.daily.weather_code[j] : null,
     );
@@ -121,13 +130,7 @@ function sky(i, d = 0) {
     i +
     '" class="sky ' +
     (i ? "alt" : "") +
-    '"><svg viewBox="0 0 300 150" preserveAspectRatio="none"><path fill="' +
-    (i ? "#edc596" : "#afd7e6") +
-    '" d="M0 131Q50 100 115 125T235 107T320 95V160H0Z"/><path fill="' +
-    (i ? "#dca77d" : "#79b3c4") +
-    '" d="M0 119Q55 144 135 128T310 115V160H0Z"/><path fill="' +
-    (i ? "#aa7967" : "#498597") +
-    '" d="M0 143Q110 124 182 139T310 119V160H0Z"/></svg><h3>' +
+    '"><h3>' +
     cities[i][0] +
     '</h3><span class="symbol">' +
     icon +
@@ -173,7 +176,10 @@ function week(light = false) {
           '" class="' +
           (i === (light ? lightDay : day) ? "active" : "") +
           '">' +
-          new Date(d).toLocaleDateString("uk-UA", { weekday: "short" }) +
+          new Date(d).toLocaleDateString("uk-UA", {
+            weekday: "short",
+            timeZone: zone,
+          }) +
           "<b>" +
           d.slice(-2) +
           "</b>" +
@@ -189,15 +195,15 @@ function week(light = false) {
     "</div>"
   );
 }
-const tabs = () =>
+const tabs = (options = cities, selected = city) =>
   '<div class="group">' +
-  cities
+  options
     .map(
       ([name], i) =>
         '<button data-city="' +
         i +
         '" class="' +
-        (i === city ? "active" : "") +
+        (i === selected ? "active" : "") +
         '">' +
         name +
         "</button>",
@@ -230,9 +236,13 @@ function forecast() {
             "</span><b>" +
             temp(h.temperature_2m[i]) +
             "</b><span>" +
-            (h.precipitation_probability[i] ?? "—") +
-            "%</span><span>" +
-            Math.round(h.wind_speed_10m[i]) +
+            (h.precipitation_probability?.[i] == null
+              ? "—"
+              : h.precipitation_probability[i] + "%") +
+            "</span><span>" +
+            (h.wind_speed_10m?.[i] == null
+              ? "—"
+              : Math.round(h.wind_speed_10m[i])) +
             "</span></div>"
           : "",
       )
@@ -240,115 +250,135 @@ function forecast() {
     "</article></div>"
   );
 }
-const fuels = ["А-95", "Дизель", "Газ"];
-function prices(f) {
+const fuelCities = [...cities, ["Ізюм"]];
+function price(f) {
+  return f?.out ? "Немає" : money(f?.price);
+}
+function fuelRow(label, station, attributes) {
   return (
+    '<button class="fuel-row" ' +
+    attributes +
+    "><strong>" +
+    esc(label) +
+    "</strong>" +
+    station.fuels.map((f) => "<b>" + price(f) + "</b>").join("") +
+    "</button>"
+  );
+}
+const fuelHead =
+  '<div class="fuel-row fuel-head"><span>Місто</span><span>А-95</span><span>Дизель</span><span>Газ</span></div>';
+function fuelOverview(lists) {
+  const networkRate = lists.every(list =>
+    list.find(s => s.chain === "marshal")?.fuels.every(f => !f?.price || f.scope === "chain")
+  );
+  const rows = lists
+    .map((list, i) => {
+      const station = list.find((s) => s.chain === "marshal");
+      return station
+        ? fuelRow(fuelCities[i][0], station, 'data-fuel="' + i + '"')
+        : "";
+    })
+    .join("");
+  return (
+    '<article class="card board"><div class="row"><h3>Marshal</h3><small>' +
+    (networkRate ? "Ціна мережі · " : "") + "₴/л</small></div>" +
+    (rows ? fuelHead + rows : "Немає цін") +
+    "</article>"
+  );
+}
+function stationGroup(group) {
+  const s = group[0];
+  const addresses = group
+    .map(
+      (a) => "<p><strong>" + a.km + " км</strong> · " + esc(a.address) + "</p>",
+    )
+    .join("");
+  const location =
+    group.length === 1
+      ? addresses
+      : "<details><summary>Адреси АЗС (" +
+        group.length +
+        ")</summary>" +
+        addresses +
+        "</details>";
+  return (
+    '<article class="station"><h3>' +
+    esc(s.name) +
+    "</h3>" +
     '<div class="metrics">' +
-    fuels
+    ["А-95", "Дизель", "Газ"]
       .map(
-        (s, i) =>
+        (title, i) =>
           "<div><small>" +
-          s +
+          title +
           "</small><b>" +
-          (f[i]?.out ? "Немає" : money(f[i]?.price)) +
+          price(s.fuels[i]) +
           "</b></div>",
       )
       .join("") +
-    "</div>"
+    "</div>" +
+    location +
+    "<small>" +
+    scope(s) +
+    (s.time ? " · " + fmt(date(s.time)) + " " + clock(s.time) : "") +
+    "</small></article>"
   );
 }
 function fuel(short) {
   const x = data.fuel,
     lists = x?.value;
   if (!lists) return warn(missing("fuel"));
-  const a = lists[city],
-    names = [...new Set(a.map((s) => s.name))];
-  const selected = a.filter(
-    (s) =>
-      s.km <= radius &&
-      (!network || network === s.name) &&
-      (!available || s.fuels.some((f) => f?.price)),
-  );
+  if (short) return stale(x) + fuelOverview(lists);
+  const stations = lists[fuelCity] || [];
+  const names = [...new Set(stations.map((s) => s.name))];
+  if (!names.includes(network)) network = "";
+  const groups = new Map();
+  for (const s of stations) {
+    if (s.km > radius || (network && network !== s.name)) continue;
+    if (available && !s.fuels.some((f) => f?.price)) continue;
+    const key = JSON.stringify([s.chain, s.fuels]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const options = names
+    .map(
+      (n) =>
+        "<option " +
+        (network === n ? "selected" : "") +
+        ">" +
+        esc(n) +
+        "</option>",
+    )
+    .join("");
+  const radii = [5, 10, 20, 30]
+    .map(
+      (r) =>
+        '<option value="' +
+        r +
+        '" ' +
+        (r === radius ? "selected" : "") +
+        ">До " +
+        r +
+        " км</option>",
+    )
+    .join("");
   return (
     stale(x) +
-    (short
-      ? '<div class="grid">' +
-        lists
-          .map((l, i) => {
-            const first = l.find((s) => s.fuels[0]?.price);
-            return (
-              '<article class="card"><div class="row"><h3>' +
-              cities[i][0] +
-              '</h3><button class="link" data-fuel="' +
-              i +
-              '">' +
-              l.length +
-              " АЗС →</button></div>" +
-              (first
-                ? "<small>" +
-                  esc(first.name) +
-                  " · " +
-                  first.km +
-                  " км · " +
-                  scope(first) +
-                  "</small>" +
-                  prices(first.fuels)
-                : "Немає цін") +
-              "</article>"
-            );
-          })
-          .join("") +
-        '</div><small class="sub">Найближчі АЗС із ціною А-95 · радіус 30 км</small>'
-      : tabs() +
-        '<div class="filters"><select aria-label="Відстань" id="radius">' +
-        [5, 10, 20, 30]
-          .map(
-            (r) =>
-              '<option value="' +
-              r +
-              '" ' +
-              (radius === r ? "selected" : "") +
-              ">До " +
-              r +
-              " км</option>",
-          )
-          .join("") +
-        '</select><select aria-label="Мережа" id="network"><option value="">Усі мережі</option>' +
-        names
-          .map(
-            (n) =>
-              "<option " +
-              (network === n ? "selected" : "") +
-              ">" +
-              esc(n) +
-              "</option>",
-          )
-          .join("") +
-        '</select></div><label><input type="checkbox" id="available" ' +
-        (available ? "checked" : "") +
-        '> Тільки АЗС із цінами</label><div class="row section"><h3>' +
-        selected.length +
-        " АЗС · ₴/л</h3>" +
-        link("https://azs-ua.com/region/kharkivska", "azs-ua.com") +
-        '</div><p class="sub">По прямій від центру міста. «—» означає, що ціна невідома. Ціна мережі може відрізнятися на АЗС. Наявність уточнюйте на місці.</p><div class="card section">' +
-        (selected
-          .map(
-            (s) =>
-              '<article class="station"><div class="row"><h3>' +
-              esc(s.name) +
-              '</h3><span class="pill">' +
-              s.km +
-              " км</span></div><p>" +
-              esc(s.address) +
-              "</p>" +
-              prices(s.fuels) +
-              "<small>" +
-              scope(s) +
-              (s.time ? " · " + fmt(date(s.time)) + " " + clock(s.time) : "") +
-              "</small></article>",
-          )
-          .join("") || "За цими умовами АЗС не знайдено") +
-        "</div>")
+    tabs(fuelCities, fuelCity) +
+    '<div class="filters"><select aria-label="Відстань" id="radius">' +
+    radii +
+    '</select><select aria-label="Мережа" id="network"><option value="">Усі мережі</option>' +
+    options +
+    '</select></div><label><input type="checkbox" id="available" ' +
+    (available ? "checked" : "") +
+    "> Тільки АЗС із цінами</label>" +
+    '<div class="row section"><h3>Ціни · ₴/л</h3>' +
+    link("https://azs-ua.com/region/kharkivska", "azs-ua.com") +
+    "</div><small>Відстань від центру по прямій. «—» означає, що ціна невідома. Тариф мережі може відрізнятися на АЗС.</small>" +
+    '<div class="card section">' +
+    ([...groups.values()].map(stationGroup).join("") ||
+      "За цими умовами АЗС не знайдено") +
+    "</div>"
   );
 }
 function scope(s) {
@@ -517,7 +547,7 @@ function render() {
         sky(0) +
         sky(1) +
         "</div>" +
-        header("Пальне · ₴/л", 1) +
+        header("Пальне", 1) +
         fuel(true) +
         header("Світло сьогодні", 3) +
         power(0)
@@ -536,10 +566,16 @@ document.onclick = (e) => {
   if (b.id === "info") return $("dialog").showModal();
   if (b.id === "reload") return refresh();
   if (d.page != null) {
+    if (+d.page === 1 && page === 0) {
+      network = "";
+      radius = 30;
+      available = false;
+    }
     page = +d.page;
     day = lightDay = 0;
   } else if (d.city != null) {
-    city = +d.city;
+    if (page === 1) fuelCity = +d.city;
+    else city = +d.city;
     network = "";
   } else if (d.weather != null) {
     if (page === 2) return;
@@ -548,8 +584,8 @@ document.onclick = (e) => {
     day = 0;
   } else if (d.fuel != null) {
     page = 1;
-    city = +d.fuel;
-    network = "";
+    fuelCity = +d.fuel;
+    network = "Marshal";
     radius = 30;
     available = false;
   } else if (d.day != null) day = +d.day;
@@ -581,7 +617,7 @@ async function refresh() {
       [
         "market",
         location.hostname.endsWith("github.io")
-          ? "https://raw.githubusercontent.com/sportsite7-ctrl/all/feed/state.json"
+          ? "https://raw.githubusercontent.com/sportsite7-ctrl/all/refs/heads/feed/state.json?t=" + Math.floor(Date.now() / 300000)
           : "./api/data",
       ],
     ].map(async ([k, url]) => {

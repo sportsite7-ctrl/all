@@ -5,7 +5,7 @@ body {
   margin: auto;
   padding: 0 16px 36px;
   max-width: 990px;
-  background: #f4f6f8;
+  background: #f3f7f8;
   color: #162f35;
   font:
     16px/1.42 system-ui,
@@ -32,8 +32,8 @@ header strong {
 small,
 .sub,
 footer {
-  font-size: 13px;
-  color: #546971;
+  font-size: 14px;
+  color: #485f6a;
   display: block;
 }
 header small:first-letter,
@@ -68,7 +68,7 @@ header button {
 nav {
   position: sticky;
   top: 0;
-  background: #f4f6f8;
+  background: #f3f7f8;
   z-index: 3;
   padding: 6px 0 14px;
   gap: 4px;
@@ -96,7 +96,7 @@ nav svg {
   stroke-linejoin: round;
 }
 button.active {
-  background: #075650;
+  background: #007364;
   color: white;
 }
 h2,
@@ -143,84 +143,135 @@ dialog {
   box-shadow: 0 3px 10px #14353304;
   min-width: 0;
 }
+
 .money {
-  background: linear-gradient(110deg, #073e40, #07655b);
+  background: #00544e;
   color: white;
-  position: relative;
-  overflow: hidden;
+  padding: 16px 20px;
   border: 0;
-  padding: 22px;
-}
-.money svg {
-  position: absolute;
-  right: -50px;
-  top: 0;
-  height: 100%;
-  opacity: 0.17;
-  pointer-events: none;
-}
-.money > *:not(svg) {
-  position: relative;
 }
 .money small,
 .money a {
-  color: #c3e9de;
-}
-.money .grid {
-  margin: 20px 0 14px;
-}
-.money b {
-  font-size: clamp(29px, 7vw, 44px);
-  line-height: 1.25;
-  letter-spacing: -1px;
+  color: #d3fff4;
 }
 .money span {
-  background: #bcf6cf;
-  color: #064337;
-  border-radius: 20px;
-  font-size: 12px;
-  padding: 5px 10px;
-  font-weight: bold;
+  color: #c3ff8d;
+  font-weight: 650;
+  font-size: 14px;
+}
+.money .grid {
+  margin: 10px 0;
+  border-block: 1px solid #ffffff38;
+  padding: 9px 0;
+}
+.money .grid div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
 .money .grid div + div {
-  border-left: 1px solid #ffffff40;
-  padding-left: 20px;
+  border-left: 1px solid #ffffff55;
+  padding-left: 16px;
+}
+.money b {
+  font-size: clamp(22px, 5.6vw, 30px);
+  letter-spacing: -0.6px;
 }
 .sky {
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
   text-align: left;
-  padding: 17px 17px 42px;
-  background: #dcedfb;
-  border: 0;
+  padding: 16px 18px 68px;
+  background:
+    url("valley.svg") bottom center / 100% 66px no-repeat,
+    linear-gradient(#80d8ff, #e6faff 75%);
+  color: #07345b;
   min-width: 0;
-  border-radius: 20px;
+  border-radius: 21px;
 }
 .sky.alt {
-  background: #faebcf;
-}
-.sky svg {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  inset: 0;
-  z-index: -1;
+  background:
+    url("sunset.svg") bottom center / 100% 66px no-repeat,
+    linear-gradient(#ffbd76, #fff2ce 75%);
+  color: #572908;
 }
 .sky b {
-  font-size: 38px;
-  letter-spacing: -1.5px;
+  font-size: 40px;
+  line-height: 1.3;
   display: block;
-  margin: 8px 0 0;
+  letter-spacing: -1px;
 }
 .sky small {
-  color: #243f49;
+  color: inherit;
+  font-size: 14px;
 }
 .sky .symbol {
   position: absolute;
-  right: 7%;
-  top: 22%;
-  font-size: 36px;
+  right: 8%;
+  top: 34px;
+  font-size: 42px;
+  filter: drop-shadow(0 3px 4px #14365a25);
+}
+.grid:has(.hour) {
+  align-items: start;
+}
+.board {
+  padding: 16px 20px 6px;
+}
+.board h3 {
+  color: #075650;
+}
+.fuel-row {
+  display: grid;
+  grid-template-columns: 1.23fr 1fr 1fr 1fr;
+  text-align: right;
+  align-items: center;
+  padding: 10px 0;
+  width: 100%;
+  border-radius: 0;
+  border-top: 1px solid #e1eae9;
+  font-size: 18px;
+}
+.fuel-row :first-child {
+  text-align: left;
+  font-size: 16px;
+}
+.fuel-head,
+.fuel-head span:first-child {
+  font-size: 14px;
+  color: #485f6a;
+  border: 0;
+}
+.fuel-head span:not(:first-child)::before,
+.metrics small::before {
+  content: "";
+  display: inline-block;
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  background: #008968;
+  margin-right: 5px;
+}
+.fuel-head span:nth-child(3)::before,
+.metrics div:nth-child(2) small::before {
+  background: #e48000;
+}
+.fuel-head span:nth-child(4)::before,
+.metrics div:nth-child(3) small::before {
+  background: #6062df;
+}
+summary {
+  color: #066955;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 10px 0;
+}
+.station details {
+  margin-bottom: 6px;
+}
+:focus-visible {
+  outline: 3px solid #6d4ee0;
+  outline-offset: 2px;
 }
 .group {
   background: #e4ebed;
@@ -293,7 +344,7 @@ dialog p {
   color: #723207;
 }
 .power select {
-  background: #f4f6f8;
+  background: #f3f7f8;
   font-size: 15px;
 }
 .bar {
@@ -365,11 +416,14 @@ dialog h3 {
     gap: 4px;
   }
   .sky {
-    padding: 14px 12px 40px;
+    padding: 12px 12px 60px;
+    background-size:
+      100% 58px,
+      cover;
   }
   .sky .symbol {
     font-size: 28px;
-    top: 30%;
+    top: 38px;
   }
   .sky b {
     font-size: 33px;
@@ -396,10 +450,79 @@ dialog h3 {
     padding: 16px 0 10px;
   }
   .hour {
-    font-size: 13px;
+    font-size: 14px;
   }
   .money .row:last-child {
     flex-wrap: wrap;
     gap: 2px;
+  }
+}
+
+@media (max-width: 670px) {
+  .board {
+    padding: 12px 14px 4px;
+  }
+  .fuel-row {
+    font-size: 16px;
+  }
+  .fuel-row strong {
+    font-size: 15px;
+  }
+  .fuel-head,
+  .fuel-head span:first-child {
+    font-size: 13px;
+  }
+  .money.card {
+    padding: 12px 15px;
+  }
+  .money .grid div {
+    display: block;
+  }
+  .money .grid {
+    margin: 6px 0;
+    padding: 5px 0;
+  }
+  .money small,
+  .money a {
+    font-size: 13px;
+  }
+  .sky.alt {
+    background-size:
+      100% 58px,
+      cover;
+  }
+  .group button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 360px) {
+  .board {
+    padding-inline: 9px;
+  }
+  .fuel-row b,
+  .fuel-row strong {
+    font-size: 14px;
+  }
+  .fuel-head span:not(:first-child)::before {
+    display: none;
+  }
+  .money h3 {
+    font-size: 16px;
+  }
+  .money span {
+    font-size: 12px;
+  }
+  .sky small {
+    font-size: 13px;
+  }
+  .sky .symbol {
+    font-size: 23px;
+    right: 6%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+    opacity: 0.6;
   }
 }
