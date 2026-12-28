@@ -1,4 +1,4 @@
-const cache = "poruch-3";
+const cache = "poruch-4";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
@@ -7,8 +7,8 @@ self.addEventListener("install", (e) =>
         c.addAll([
           "./",
           "./index.html",
-          "./style.css",
-          "./app.mjs",
+          "./style.css?v=9c10440",
+          "./app.mjs?v=9c10440",
           "./air.mjs",
           "./shared.mjs",
           "./mark.svg",
@@ -17,7 +17,7 @@ self.addEventListener("install", (e) =>
           "./192.png",
           "./512.png",
           "./app.webmanifest",
-        ]),
+        ].map(path => new Request(path, { cache: "reload" }))),
       )
       .then(() => self.skipWaiting()),
   ),
@@ -29,11 +29,14 @@ self.addEventListener("fetch", (e) => {
     !e.request.url.includes("/api/")
   )
     e.respondWith(
-      fetch(e.request)
+      fetch(e.request, {cache: "no-cache"})
         .then(async (r) => {
           if (r.ok) await (await caches.open(cache)).put(e.request, r.clone());
           return r;
         })
-        .catch(() => caches.match(e.request)),
+        .catch(async () => {
+          const current = await caches.open(cache);
+          return current.match(e.request, {ignoreSearch: e.request.mode === "navigate"});
+        }),
     );
 });
