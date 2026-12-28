@@ -4,7 +4,17 @@ import { compare } from "./alerts.mjs";
 import { date, periods } from "./public/shared.mjs";
 import { bank, minfin } from "./sources.mjs";
 import { officialSnapshot, mentions } from "./air-sources.mjs";
-import { districtStatus, observations } from "./public/air.mjs";
+import { districtStatus, observations, signal } from "./public/air.mjs";
+
+test("Only explicit inactive status goes green, and red takes precedence", () => {
+  assert.equal(signal(null, null)[0], "unknown");
+  assert.equal(signal({ active: false }, null)[0], "clear");
+  assert.equal(signal({ active: false }, { level: "yellow" })[0], "caution");
+  assert.equal(
+    signal({ active: true, level: "red" }, { level: "yellow" })[0],
+    "alarm",
+  );
+});
 
 test("Keep Kharkiv city separate from Kharkiv district and map the two districts", () => {
   const district = {
@@ -50,6 +60,15 @@ test("Keep reported types separate by city and discard a superseded mention", ()
     "Реактивний Шахед на Балаклію<br>Бандероль Чугуїв<br>Шахед Харків",
   );
   const types = (text) => mentions(text, "monitor1654").map((p) => p?.kind);
+  const split = mentions(
+    post(4, "Шахед на Балаклію, реактивний шахед на Чугуїв"),
+    "monitor1654",
+  );
+  assert.deepEqual(
+    split.map((p) => p?.kind),
+    ["Шахед", "Реактивний шахед", undefined],
+  );
+  assert.ok(split[0].directed && split[1].directed);
   assert.deepEqual(types(html), ["Реактивний шахед", "Бандероль", "Шахед"]);
   assert.deepEqual(types(html + post(2, "Чугуїв відбій")), [
     "Реактивний шахед",

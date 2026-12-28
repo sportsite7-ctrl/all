@@ -536,55 +536,88 @@ dialog h3 {
   margin-top: 6px;
   font-size: 13px;
 }
-.air-line {
-  border-bottom: 1px solid #dae5e5;
-  padding: 10px 0;
-}
-.air-detail {
-  display: grid;
-  grid-template-columns: 4.8rem 1fr;
-  gap: 6px;
-  margin-top: 7px;
+
+.air-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-top: 10px;
   font-size: 15px;
+  text-align: left;
 }
-.air-detail > span {
-  font-weight: 600;
-  color: #465d64;
+.air-table th,
+.air-table td {
+  padding: 8px 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
 }
-.air-detail p + p {
-  margin-top: 6px;
+.air-table th:first-child:not([colspan]) {
+  width: 47%;
 }
-.air-line .row small {
-  text-align: right;
-}
-.air-line small {
-  font-size: 13px;
-  font-weight: 500;
-}
-.air-status {
-  font-weight: 700;
-  font-size: 15px;
+.air-table thead {
+  font-size: 14px;
   color: #405762;
 }
+.air-table td + td,
+.air-table th + th {
+  padding-left: 10px;
+  border-left: 1px solid #dce6e7;
+}
+.air-table td:first-child {
+  padding-right: 8px;
+}
+.air-city th {
+  border-top: 1px solid #dce6e7;
+  padding-bottom: 1px;
+  font-size: 17px;
+}
+.air-table small,
+.air-table a {
+  display: block;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.air-table small {
+  font-weight: 500;
+}
+.air-line p + p {
+  margin-top: 8px;
+}
+.air-status {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  background: #e9eef2;
+  color: #3d5260;
+}
 .air-status.alarm {
-  color: #ab172d;
+  background: #ffe0e2;
+  color: #a20f25;
 }
 .air-status.caution {
-  color: #874800;
+  background: #ffdf63;
+  color: #523900;
 }
-.air-status.alarm,
-.air-status.caution {
-  border-left: 4px solid currentColor;
-  padding-left: 8px;
+.air-status.clear {
+  background: #c5f5d7;
+  color: #075b37;
 }
 @media (max-width: 360px) {
   #air.card {
     padding: 12px;
   }
-  .air-line small {
-    font-size: 12px;
+  .air-table,
+  .air-table thead {
+    font-size: 14px;
   }
-  .air-line .row {
-    gap: 4px;
+  .air-status {
+    font-size: 13px;
+    padding: 4px 6px;
+  }
+  .air-table small,
+  .air-table a {
+    font-size: 12px;
   }
 }

@@ -75,7 +75,9 @@ export function mentions(html, channel, now = Date.now()) {
       .replace(/&nbsp;/g, " ")
       .trim();
     if (!text || /вчора|реклам|підсумки|за добу|за ніч/iu.test(text)) continue;
-    for (const line of text.split(/[\n;]+/)) {
+    for (const line of text.split(
+      /[\n;]+|,\s*(?=(?:реактив|шах|бпла|бандерол|ракет|каб|дрон))/iu,
+    )) {
       const kind = threatName(line);
       names.forEach((re, i) => {
         if (result[i] || cleared.has(i) || !re.test(line)) return;
@@ -85,7 +87,12 @@ export function mentions(html, channel, now = Date.now()) {
           )
         ) {
           cleared.add(i);
-        } else if (kind) result[i] = { id, time, kind };
+        } else if (kind) {
+          const directed = /(?:^|\s)на\s*$/iu.test(
+            line.slice(0, line.search(re)),
+          );
+          result[i] = { id, time, kind, directed };
+        }
       });
     }
   }

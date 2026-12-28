@@ -70,6 +70,57 @@ export function observations(snapshot, i) {
   }
   return [...found].map(([label, when]) => label + " · " + clock(when));
 }
+
+const destinations = ["Балаклію", "Чугуїв", "Харків"];
+
+export function signal(record, event) {
+  if (event || record?.active) {
+    const levels = [event?.level, record?.active ? record.level : null];
+    if (levels.includes("red")) return ["alarm", "Є · червоний рівень"];
+    if (levels.includes("yellow")) return ["caution", "Є · дронова"];
+    return ["alarm", "Є тривога"];
+  }
+  if (record?.active === false) return ["clear", "Тривоги немає"];
+  return ["unknown", "Немає даних"];
+}
+
+function telegramCell(i) {
+  const reports = market.reports;
+  if (
+    !navigator.onLine ||
+    reports?.failed ||
+    !recent(reports?.at, 600000) ||
+    !Array.isArray(reports.value)
+  )
+    return "Дані недоступні";
+  const links = [];
+  for (const [index, [channel, name]] of channels.entries()) {
+    const post = reports.value[index]?.[i];
+    if (!Number.isInteger(post?.id) || !recent(post.time, 600000)) continue;
+    const kind = threatName(post.kind || "") || "Тип не уточнено";
+    const text =
+      post.directed === true && kind !== "Тип не уточнено"
+        ? kind + " на " + destinations[i]
+        : kind;
+    links.push(
+      "<p><b>" +
+        text +
+        '</b><a rel="noopener" target="_blank" href="https://t.me/' +
+        channel +
+        "/" +
+        post.id +
+        '">' +
+        name +
+        " · " +
+        clock(post.time) +
+        " ↗</a></p>",
+    );
+  }
+  if (!reports.value.every(Array.isArray))
+    links.push("<small>Частина каналів недоступна</small>");
+  return links.join("") || "Свіжих згадок немає";
+}
+
 function row(i) {
   const official = market.air;
   const stamp = Date.parse(official?.value?.time);
@@ -79,72 +130,33 @@ function row(i) {
       : null;
   const alerts = recent(live.alerts?.at, 45000) ? live.alerts : null;
   const event = alerts && districtStatus(alerts.data, i);
-  const current =
-    record?.active && record.level === "red" && event?.level === "yellow"
-      ? record
-      : event || (record?.active ? record : null);
-  const level = current?.level;
-  const tone = !current ? "" : level === "yellow" ? "caution" : "alarm";
-  const districtFeed = !record && alerts && i !== 2;
-  const label = current
-    ? level === "yellow"
-      ? "Оголошена · жовтий рівень"
-      : level === "red"
-        ? "Оголошена · червоний рівень"
-        : "Оголошена"
-    : record || districtFeed
-      ? "Не оголошена"
-      : "Статус невідомий";
-  const fromFeed = (current === event && !!event) || districtFeed;
-  const checked = fromFeed ? alerts.at : record ? stamp : null;
-  const liveThreats = recent(live.threats?.at, 45000);
-  const threats = liveThreats ? observations(live.threats.data, i) : [];
-  const links = [];
-  if (navigator.onLine && !market.reports?.failed)
-    channels.forEach(([channel, name], index) => {
-      const post = market.reports?.value?.[index]?.[i];
-      if (Number.isInteger(post?.id) && recent(post.time, 600000))
-        links.push(
-          "<p><b>" +
-            (threatName(post.kind || "") || "Тип не уточнено") +
-            '</b><small>Неперевірено · <a rel="noopener" target="_blank" href="https://t.me/' +
-            channel +
-            "/" +
-            post.id +
-            '">' +
-            name +
-            " · " +
-            clock(post.time) +
-            " ↗</a></small></p>",
-        );
-    });
+  const [tone, label] = signal(record, event);
+  const fromFeed =
+    event &&
+    !(record?.active && record.level === "red" && event.level !== "red");
+  const source = fromFeed
+    ? "NEPTUN · " + clock(alerts.at)
+    : record
+      ? "Карта · " + clock(stamp)
+      : "Перевірте карту";
   return (
-    '<section class="air-line"><div class="row"><strong>' +
+    '<tr class="air-city"><th colspan="2" scope="rowgroup"><div class="row"><strong>' +
     areas[i][0] +
     "</strong><small>" +
     areas[i][1] +
-    '</small></div><div class="air-detail"><span>Тривога</span><div class="air-status ' +
+    "</small></div></th></tr>" +
+    '<tr class="air-line"><td><span class="air-status ' +
     tone +
     '">' +
     label +
-    "<small>" +
-    (checked
-      ? (fromFeed ? "NEPTUN" : "Карта") + " · " + clock(checked)
-      : "Перевірте карту") +
-    "</small></div></div>" +
-    '<div class="air-detail"><span>Загрози</span><div>' +
-    threats
-      .map((t) => "<p><b>" + t + "</b><small>NEPTUN</small></p>")
-      .join("") +
-    links.join("") +
-    (!threats.length && !links.length
-      ? liveThreats
-        ? "Свіжих повідомлень немає"
-        : "Дані недоступні"
-      : "") +
-    "</div></div></section>"
+    "</span><small>" +
+    source +
+    "</small></td><td>" +
+    telegramCell(i) +
+    "</td></tr>"
   );
 }
+
 export function drawAir(data = market) {
   market = data;
   if (!navigator.onLine) {
@@ -153,18 +165,40 @@ export function drawAir(data = market) {
   }
   const container = document.querySelector("#air");
   if (!container) return;
-  const online = recent(live.threats?.at, 45000);
-  const footer = online
-    ? "Перевірено о " + clock(live.threats.at)
-    : "Немає зв’язку з джерелом";
+
+  const reports = market.reports;
+  const lastCheck =
+    navigator.onLine && recent(reports?.at, 600000) && !reports?.failed
+      ? " · перевірено о " + clock(reports.at)
+      : "";
+  const extra = recent(live.threats?.at, 45000)
+    ? areas.flatMap(([city], i) =>
+        observations(live.threats.data, i).map(
+          (t) => "<p>" + city + " · " + t + "</p>",
+        ),
+      )
+    : [];
   const html =
-    '<div class="row"><h2>Тривоги й загрози</h2><a href="https://map.ukrainealarm.com/" target="_blank" rel="noopener">Карта ↗</a></div>' +
-    areas.map((_, i) => row(i)).join("") +
-    "<small>" +
-    footer +
-    ' · <a href="https://neptun.in.ua/" target="_blank" rel="noopener">NEPTUN ↗</a></small>' +
-    "<small>Можливі затримки. Орієнтуйтеся на сирени й офіційні сповіщення.</small>";
-  if (container.innerHTML !== html) container.innerHTML = html;
+    '<div class="row"><h2>Повітряні тривоги</h2><a href="https://map.ukrainealarm.com/" target="_blank" rel="noopener">Карта ↗</a></div>' +
+    '<table class="air-table"><thead><tr><th scope="col">Тривога</th><th scope="col">Загрози в Telegram</th></tr></thead>' +
+    areas.map((_, i) => "<tbody>" + row(i) + "</tbody>").join("") +
+    "</table>" +
+    "<small>Telegram · неперевірені згадки за 10 хв" +
+    lastCheck +
+    "</small>" +
+    "<small>Червоний рівень — ракети, комбінована або масована дронова загроза.</small>" +
+    '<small>Орієнтуйтеся на сирени й офіційні сповіщення. <a href="https://neptun.in.ua/" target="_blank" rel="noopener">NEPTUN ↗</a></small>' +
+    (extra.length
+      ? "<details><summary>Повідомлення NEPTUN</summary>" +
+        extra.join("") +
+        "</details>"
+      : "");
+  if (container.innerHTML !== html) {
+    const expanded = container.querySelector("details")?.open;
+    container.innerHTML = html;
+    if (expanded && container.querySelector("details"))
+      container.querySelector("details").open = true;
+  }
 }
 export async function refreshAir() {
   if (
