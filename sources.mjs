@@ -55,9 +55,11 @@ export function stations(html) {
   const p = JSON.parse(
     html.match(/<script[^>]*>(\{"component".*?)<\/script>/s)[1],
   ).props;
-  return cities.map(([, x, y]) => {
+  return [...cities, ["Ізюм", 49.212, 37.257]].map(([name, x, y]) => {
     const list = [];
     for (const a of p.stations) {
+      if (a.chain === "marshal" && a.city?.name !== name) continue;
+      if (name === "Ізюм" && a.city?.name !== name) continue;
       const rad = Math.PI / 180;
       const km =
         12742 *
@@ -88,7 +90,7 @@ export function stations(html) {
         time: a.updated_at,
       });
     }
-    if (!list.length) throw Error("Немає АЗС");
+    if (!list.length && name !== "Ізюм") throw Error("Немає АЗС");
     return list.sort((a, b) => a.km - b.km);
   });
 }
