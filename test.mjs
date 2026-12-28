@@ -36,6 +36,31 @@ test("Keep Kharkiv city separate from Kharkiv district and map the two districts
   };
   assert.equal(districtStatus(snapshot, 2), undefined);
 });
+test("Keep reported types separate by city and discard a superseded mention", () => {
+  const post = (id, body) =>
+    '<div data-post="monitor1654/' +
+    id +
+    '"><div class="tgme_widget_message_text">' +
+    body +
+    '</div><time datetime="' +
+    new Date().toISOString() +
+    '"></time></div>';
+  const html = post(
+    1,
+    "Реактивний Шахед на Балаклію<br>Бандероль Чугуїв<br>Шахед Харків",
+  );
+  const types = (text) => mentions(text, "monitor1654").map((p) => p?.kind);
+  assert.deepEqual(types(html), ["Реактивний шахед", "Бандероль", "Шахед"]);
+  assert.deepEqual(types(html + post(2, "Чугуїв відбій")), [
+    "Реактивний шахед",
+    undefined,
+    "Шахед",
+  ]);
+  assert.equal(
+    types(post(3, "Реактивний БпЛА на Чугуїв"))[1],
+    "Реактивний БпЛА",
+  );
+});
 test("Only show recent mentions and observations for the relevant city", () => {
   const time = new Date().toISOString();
   const html =

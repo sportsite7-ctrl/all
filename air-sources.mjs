@@ -1,4 +1,4 @@
-import { date, get } from "./public/shared.mjs";
+import { date, get, threatName } from "./public/shared.mjs";
 
 export function officialSnapshot(history) {
   if (
@@ -39,9 +39,9 @@ export async function air() {
 }
 
 const names = [
-  /(?:^|[^а-яіїєґ])балакл[іе][яюїійе](?![а-яіїєґ])/iu,
+  /(?:^|[^а-яіїєґ])балакл[іие][яюїійеи](?![а-яіїєґ])/iu,
   /(?:^|[^а-яіїєґ])чугу(?:їв|єв|ев|ів|ив)[ауіе]?(?![а-яіїєґ])/iu,
-  /(?:^|[^а-яіїєґ])хар(?:ків|ков|к[оі]в)[ауіе]?(?![а-яіїєґ])/iu,
+  /(?:^|[^а-яіїєґ])харк[іо]в[ауіе]?(?![а-яіїєґ])/iu,
 ];
 export function mentions(html, channel, now = Date.now()) {
   const posts = html
@@ -50,6 +50,7 @@ export function mentions(html, channel, now = Date.now()) {
     .reverse();
   if (!posts.length) throw Error("Канал недоступний");
   const result = [null, null, null];
+  const cleared = new Set();
   for (const post of posts) {
     const id = Number(post.split('"')[0]);
     const time = Date.parse(post.match(/datetime="([^"]+)"/)?.[1]);
@@ -65,25 +66,28 @@ export function mentions(html, channel, now = Date.now()) {
         /<div class="tgme_widget_message_text[^>]*>(.*?)<\/div>/s,
       )?.[1] || "";
     const text = body
-      .replace(/<a\b[^>]*>.*?<\/a>/gs, " ")
+      .replace(
+        /<a\b[^>]*>[^<]*(?:TLK MAP|TlkInst|Канал со стримами)[^<]*<\/a>/gis,
+        " ",
+      )
+      .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/g, " ")
       .trim();
-    if (
-      !text ||
-      /відбій|отбой|зник|минул|скасован|відсутн|нема|немає|збито|знищено|вчора|без загроз|не підтвер|реклам/iu.test(
-        text,
-      )
-    )
-      continue;
-    if (
-      !/бпла|бпак|шах[еіи]д|дрон|ракет|каб[иіаы]?\s|бал[іи]ст|загроз|угроз|безпілот|беспилот/iu.test(
-        text + " ",
-      )
-    )
-      continue;
-    names.forEach((re, i) => {
-      if (!result[i] && re.test(text)) result[i] = { id, time };
-    });
+    if (!text || /вчора|реклам|підсумки|за добу|за ніч/iu.test(text)) continue;
+    for (const line of text.split(/[\n;]+/)) {
+      const kind = threatName(line);
+      names.forEach((re, i) => {
+        if (result[i] || cleared.has(i) || !re.test(line)) return;
+        if (
+          /відбій|отбой|зник|минул|скасован|відсутн|нема|збито|знищено|без загроз|не підтвер|угроз нет|опасность миновала|чисто/iu.test(
+            line,
+          )
+        ) {
+          cleared.add(i);
+        } else if (kind) result[i] = { id, time, kind };
+      });
+    }
   }
   return result;
 }

@@ -1,4 +1,4 @@
-import { clock, get } from "./shared.mjs";
+import { clock, get, threatName } from "./shared.mjs";
 
 const areas = [
   ["Балаклія", "Ізюмський район"],
@@ -54,11 +54,16 @@ export function observations(snapshot, i) {
       continue;
     const local = item.locality === city || item.locality === "м. " + city;
     if (!local && (i === 2 || item.district !== district)) continue;
-    const kind = Object.hasOwn(types, item.type)
-      ? types[item.type]
-      : "Повітряна загроза";
+    const detail = threatName(item.title || "");
+    const kind =
+      detail && detail !== "Тип не уточнено" && detail !== "БпЛА"
+        ? detail
+        : Object.hasOwn(types, item.type)
+          ? types[item.type]
+          : detail || "Тип не уточнено";
     const label =
-      (item.advisory ? "Спостереження" : kind) +
+      (item.advisory ? "Спостереження · " : "") +
+      kind +
       (local ? " · місто" : " · район");
     const when = Date.parse(item.updatedAt);
     if (!found.has(label) || when > found.get(label)) found.set(label, when);
@@ -74,28 +79,35 @@ function row(i) {
       : null;
   const alerts = recent(live.alerts?.at, 45000) ? live.alerts : null;
   const event = alerts && districtStatus(alerts.data, i);
-  const current = event || (record?.active ? record : null);
+  const current =
+    record?.active && record.level === "red" && event?.level === "yellow"
+      ? record
+      : event || (record?.active ? record : null);
   const level = current?.level;
   const tone = !current ? "" : level === "yellow" ? "caution" : "alarm";
   const districtFeed = !record && alerts && i !== 2;
   const label = current
     ? level === "yellow"
-      ? "Жовта тривога"
-      : "Тривога"
+      ? "Оголошена · жовтий рівень"
+      : level === "red"
+        ? "Оголошена · червоний рівень"
+        : "Оголошена"
     : record || districtFeed
-      ? "Не зафіксовано"
+      ? "Не оголошена"
       : "Статус невідомий";
-  const checked = event || districtFeed ? alerts.at : record ? stamp : null;
-  const threats = recent(live.threats?.at, 45000)
-    ? observations(live.threats.data, i)
-    : [];
+  const fromFeed = (current === event && !!event) || districtFeed;
+  const checked = fromFeed ? alerts.at : record ? stamp : null;
+  const liveThreats = recent(live.threats?.at, 45000);
+  const threats = liveThreats ? observations(live.threats.data, i) : [];
   const links = [];
-  if (!market.reports?.failed)
+  if (navigator.onLine && !market.reports?.failed)
     channels.forEach(([channel, name], index) => {
       const post = market.reports?.value?.[index]?.[i];
       if (Number.isInteger(post?.id) && recent(post.time, 600000))
         links.push(
-          '<a rel="noopener" target="_blank" href="https://t.me/' +
+          "<p><b>" +
+            (threatName(post.kind || "") || "Тип не уточнено") +
+            '</b><small>Неперевірено · <a rel="noopener" target="_blank" href="https://t.me/' +
             channel +
             "/" +
             post.id +
@@ -103,28 +115,34 @@ function row(i) {
             name +
             " · " +
             clock(post.time) +
-            " ↗</a>",
+            " ↗</a></small></p>",
         );
     });
   return (
-    '<div class="air-line"><div class="row"><div><strong>' +
+    '<section class="air-line"><div class="row"><strong>' +
     areas[i][0] +
     "</strong><small>" +
     areas[i][1] +
-    '</small></div><div class="air-status ' +
+    '</small></div><div class="air-detail"><span>Тривога</span><div class="air-status ' +
     tone +
     '">' +
     label +
     "<small>" +
     (checked
-      ? (event || districtFeed ? "NEPTUN" : "Карта") + " · " + clock(checked)
+      ? (fromFeed ? "NEPTUN" : "Карта") + " · " + clock(checked)
       : "Перевірте карту") +
     "</small></div></div>" +
-    threats.map((t) => "<p>" + t + "</p>").join("") +
-    (links.length
-      ? "<p>Згадки міста · неперевірено<br>" + links.join(" · ") + "</p>"
+    '<div class="air-detail"><span>Загрози</span><div>' +
+    threats
+      .map((t) => "<p><b>" + t + "</b><small>NEPTUN</small></p>")
+      .join("") +
+    links.join("") +
+    (!threats.length && !links.length
+      ? liveThreats
+        ? "Свіжих повідомлень немає"
+        : "Дані недоступні"
       : "") +
-    "</div>"
+    "</div></div></section>"
   );
 }
 export function drawAir(data = market) {
@@ -137,10 +155,10 @@ export function drawAir(data = market) {
   if (!container) return;
   const online = recent(live.threats?.at, 45000);
   const footer = online
-    ? "Загрози · " + clock(live.threats.at)
-    : "Дані про загрози недоступні";
+    ? "Перевірено о " + clock(live.threats.at)
+    : "Немає зв’язку з джерелом";
   const html =
-    '<div class="row"><h2>Повітряні тривоги</h2><a href="https://map.ukrainealarm.com/" target="_blank" rel="noopener">Карта ↗</a></div>' +
+    '<div class="row"><h2>Тривоги й загрози</h2><a href="https://map.ukrainealarm.com/" target="_blank" rel="noopener">Карта ↗</a></div>' +
     areas.map((_, i) => row(i)).join("") +
     "<small>" +
     footer +
