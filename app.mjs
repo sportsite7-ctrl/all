@@ -255,38 +255,49 @@ const fuelCities = [...cities, ["Ізюм"]];
 function price(f) {
   return f?.out ? "Немає" : money(f?.price);
 }
-function fuelRow(label, station, attributes) {
+function fuelRow(station, cityIndex) {
   return (
-    '<button class="fuel-row" ' +
-    attributes +
-    "><strong>" +
-    esc(label) +
+    '<button class="fuel-row" data-fuel="' +
+    cityIndex +
+    '" data-network="' +
+    esc(station.name) +
+    '"><strong>' +
+    esc(station.name) +
     "</strong>" +
     station.fuels.map((f) => "<b>" + price(f) + "</b>").join("") +
     "</button>"
   );
 }
 const fuelHead =
-  '<div class="fuel-row fuel-head"><span>Місто</span><span>А-95</span><span>Дизель</span><span>Газ</span></div>';
+  '<div class="fuel-row fuel-head"><span>Мережа</span><span>А-95</span><span>Дизель</span><span>Газ</span></div>';
 function fuelOverview(lists) {
-  const networkRate = lists.every((list) =>
-    list
-      .find((s) => s.chain === "marshal")
-      ?.fuels.every((f) => !f?.price || f.scope === "chain"),
+  const stations = lists.flatMap((list, cityIndex) =>
+    list.map((station) => ({ station, cityIndex })),
   );
-  const rows = lists
-    .map((list, i) => {
-      const station = list.find((s) => s.chain === "marshal");
-      return station
-        ? fuelRow(fuelCities[i][0], station, 'data-fuel="' + i + '"')
-        : "";
-    })
-    .join("");
+  const rows = [];
+  for (const chain of ["marshal", "ukrnafta", "okko"]) {
+    const matches = stations.filter(({ station }) => station.chain === chain);
+    const priced = matches.filter(({ station }) =>
+      station.fuels.some((f) => f?.price),
+    );
+    const selected =
+      priced.find((m) => m.cityIndex === fuelCity) || priced[0] || matches[0];
+    if (!selected) continue;
+    const { station, cityIndex } = selected;
+    const prices = station.fuels.map((fuel, index) => {
+      const tariffs = matches
+        .map((m) => m.station.fuels[index])
+        .filter((f) => f?.scope === "chain" && f.price);
+      if (!tariffs.length || tariffs.some((f) => f.price !== tariffs[0].price))
+        return null;
+      return tariffs[0];
+    });
+    rows.push(fuelRow({ ...station, fuels: prices }, cityIndex));
+  }
   return (
-    '<article class="card board"><div class="row"><h3>Marshal</h3><small>' +
-    (networkRate ? "Ціна мережі · " : "") +
-    "₴/л</small></div>" +
-    (rows ? fuelHead + rows : "Немає цін") +
+    '<article class="card board">' +
+    (rows.length ? fuelHead + rows.join("") : "Немає цін") +
+    "<small>Ціни мереж у ₴/л. «—» означає, що спільної ціни немає.</small>" +
     "</article>"
   );
 }
@@ -371,7 +382,7 @@ function fuel(short) {
     tabs(fuelCities, fuelCity) +
     '<div class="filters"><select aria-label="Відстань" id="radius">' +
     radii +
-    '</select><select aria-label="Мережа" id="network"><option value="">Усі мережі</option>' +
+    '</select><select aria-label="Мережа" id="network"><option value="">Усі АЗС</option>' +
     options +
     '</select></div><label><input type="checkbox" id="available" ' +
     (available ? "checked" : "") +
@@ -578,7 +589,7 @@ document.onclick = (e) => {
     return refresh();
   }
   if (d.page != null) {
-    if (+d.page === 1 && page === 0) {
+    if (+d.page === 1) {
       network = "";
       radius = 30;
       available = false;
@@ -597,7 +608,7 @@ document.onclick = (e) => {
   } else if (d.fuel != null) {
     page = 1;
     fuelCity = +d.fuel;
-    network = "Marshal";
+    network = d.network;
     radius = 30;
     available = false;
   } else if (d.day != null) day = +d.day;
@@ -638,14 +649,19 @@ async function refresh() {
         const r = await get(url);
         if (k === "market") {
           let m = r.data || r;
-          if (location.hostname.endsWith("github.io") &&
-              (!m.air?.at || Date.now() - m.air.at > 300000)) {
+          if (
+            location.hostname.endsWith("github.io") &&
+            (!m.air?.at || Date.now() - m.air.at > 300000)
+          ) {
             try {
-              const latest = await fetch("https://api.github.com/repos/sportsite7-ctrl/all/contents/state.json?ref=feed", {
-                headers: { Accept: "application/vnd.github.raw+json" },
-                signal: AbortSignal.timeout(5000),
-                cache: "no-store",
-              });
+              const latest = await fetch(
+                "https://api.github.com/repos/sportsite7-ctrl/all/contents/state.json?ref=feed",
+                {
+                  headers: { Accept: "application/vnd.github.raw+json" },
+                  signal: AbortSignal.timeout(5000),
+                  cache: "no-store",
+                },
+              );
               if (latest.ok) {
                 const fresh = (await latest.json()).data;
                 if (fresh?.air?.at > (m.air?.at || 0)) m = fresh;
