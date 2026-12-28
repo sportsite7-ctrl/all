@@ -46,3 +46,18 @@ export function periods(row) {
     m[0][0] === "2",
   ]);
 }
+// Only display a specific model when the source names it explicitly.
+const threatNames = [
+  [/реактив\p{L}*\s+шах[еіи]д/iu, "Реактивний шахед"],
+  [/шах[еіи]д/iu, "Шахед"],
+  [/бандерол/iu, "Бандероль"],
+  [/реактив\p{L}*\s+(?:бпла|дрон)/iu, "Реактивний БпЛА"],
+  [/бпла|бпак|дрон|безпілот|беспилот/iu, "БпЛА"],
+  [/(?<!\p{L})каб(?:и|ів|ы|а|ов)?(?!\p{L})/iu, "КАБ"],
+  [/бал[іи]ст/iu, "Балістична загроза"],
+  [/ракет/iu, "Ракета"],
+  [/загроз|угроз|шаболд/iu, "Тип не уточнено"],
+];
+export function threatName(text) {
+  return threatNames.find(([pattern]) => pattern.test(text))?.[1];
+}
