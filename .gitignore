@@ -1,0 +1,8 @@
+node_modules/
+.env*
+sample*
+state.json
+preview*
+*.log
+*.zip
+feed/

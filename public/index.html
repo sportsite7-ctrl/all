@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f4f6f8" />
+    <title>Поруч · Чугуїв і Балаклія</title>
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="apple-touch-icon" href="192.png" />
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <img src="mark.svg" width="46" height="46" alt="" />
+      <div><strong>Поруч</strong><small id="today"></small></div>
+      <button id="info" aria-label="Про застосунок">ⓘ</button
+      ><button id="reload" aria-label="Оновити дані">↻</button>
+    </header>
+    <nav></nav>
+    <main></main>
+    <footer>Час за Києвом · Харківська область</footer>
+    <dialog>
+      <form method="dialog"><button style="float: right">✕</button></form>
+      <h2>Поруч</h2>
+      <p>
+        Щоб встановити застосунок, відкрийте його через HTTPS у Chrome та
+        виберіть «Встановити застосунок». На iPhone у Safari виберіть
+        «Поділитися» → «На початковий екран».
+      </p>
+      <h3>Оновлення</h3>
+      <p>
+        Дані перевіряються при відкритті та кожні 5 хвилин. На GitHub Pages ціни
+        завантажуються з останньої серверної перевірки. Час перевірки може
+        відрізнятися від часу публікації.
+      </p>
+      <h3>Telegram</h3>
+      <p>
+        Після підключення бота на сервері повідомлення надходять за зміни
+        купівлі або продажу USD від 0,50 грн чи бензину А-95 більш ніж на 2
+        грн/л.
+      </p>
+      <a href="https://github.com/sportsite7-ctrl/all#telegram"
+        >Налаштування бота ↗</a
+      >
+    </dialog>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

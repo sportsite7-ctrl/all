@@ -1,0 +1,42 @@
+name: Monitor
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: monitor
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - name: Restore public market data
+        run: |
+          if git ls-remote --exit-code origin refs/heads/feed; then
+            git fetch --depth=1 origin feed
+            git worktree add --detach feed FETCH_HEAD
+          else
+            git worktree add --orphan -b feed feed
+          fi
+      - name: Check sources
+        run: node server.mjs --feed
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Save public market data
+        if: always()
+        working-directory: feed
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add state.json
+          git diff --cached --quiet || git commit -m "Update market data"
+          git push origin HEAD:feed
