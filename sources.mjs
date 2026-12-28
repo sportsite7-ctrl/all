@@ -1,4 +1,5 @@
 import { cities, get, date } from "./public/shared.mjs";
+import { air, reports } from "./air-sources.mjs";
 const plain = (s) =>
   s
     .replace(/<[^>]*>|&nbsp;|&#160;/g, " ")
@@ -123,7 +124,7 @@ export async function notice() {
 export async function refresh(previous = {}) {
   const data = {};
   await Promise.all(
-    Object.entries({ usd, fuel, notice }).map(async ([key, fn]) => {
+    Object.entries({ usd, fuel, notice, air, reports }).map(async ([key, fn]) => {
       try {
         data[key] = { value: await fn(), at: Date.now() };
       } catch (e) {

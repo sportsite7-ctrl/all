@@ -3,6 +3,68 @@ import assert from "node:assert/strict";
 import { compare } from "./alerts.mjs";
 import { date, periods } from "./public/shared.mjs";
 import { bank, minfin } from "./sources.mjs";
+import { officialSnapshot, mentions } from "./air-sources.mjs";
+import { districtStatus, observations } from "./public/air.mjs";
+
+test("Keep Kharkiv city separate from Kharkiv district and map the two districts", () => {
+  const district = {
+    regionId: "124",
+    intervals: [{ ongoing: true, level: "red" }],
+  };
+  const area = {
+    regionId: "22",
+    intervals: [],
+    districts: [
+      district,
+      { regionId: "125", intervals: [{ ongoing: true, level: "yellow" }] },
+      { regionId: "122", intervals: [] },
+    ],
+  };
+  const history = {
+    schema: 1,
+    date: date(),
+    generatedAt: new Date().toISOString(),
+    states: [area, { regionId: "1293", intervals: [] }],
+  };
+  assert.deepEqual(
+    officialSnapshot(history).rows.map((r) => r.active),
+    [true, false, false],
+  );
+  const snapshot = {
+    oblasts: [],
+    raions: [{ name: "Харківський район", oblast: "Харківська область" }],
+  };
+  assert.equal(districtStatus(snapshot, 2), undefined);
+});
+test("Only show recent mentions and observations for the relevant city", () => {
+  const time = new Date().toISOString();
+  const html =
+    '<div data-post="monitor1654/123"><div class="tgme_widget_message_text">БпЛА Чугуїв</div><time datetime="' +
+    time +
+    '"></time></div>';
+  assert.deepEqual(mentions(html, "monitor1654").map(Boolean), [
+    false,
+    true,
+    false,
+  ]);
+  assert.ok(
+    mentions(html, "monitor1654", Date.now() + 700000).every((x) => !x),
+  );
+  const snapshot = {
+    serverTime: time,
+    threats: [
+      {
+        region: "Харківська область",
+        locality: "Балаклія",
+        status: "active",
+        type: "uav",
+        updatedAt: time,
+      },
+    ],
+  };
+  assert.equal(observations(snapshot, 0).length, 1);
+  assert.equal(observations(snapshot, 1).length, 0);
+});
 const data = (buy, price) => ({
   usd: { value: { day: date(), buy, sell: 47 } },
   fuel: { value: [[{ time: Date.now(), id: 5, fuels: [{ price }] }]] },

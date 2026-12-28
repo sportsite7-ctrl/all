@@ -1,4 +1,4 @@
-const cache = "poruch-2";
+const cache = "poruch-3";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
@@ -9,6 +9,7 @@ self.addEventListener("install", (e) =>
           "./index.html",
           "./style.css",
           "./app.mjs",
+          "./air.mjs",
           "./shared.mjs",
           "./mark.svg",
           "./valley.svg",
