@@ -218,8 +218,9 @@ dialog {
 .board {
   padding: 16px 20px 6px;
 }
-.board h3 {
-  color: #075650;
+.board > small {
+  margin: 6px 0 10px;
+  font-size: 13px;
 }
 .fuel-row {
   display: grid;
