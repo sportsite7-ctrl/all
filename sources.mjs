@@ -1,18 +1,7 @@
-import { cities, get, date } from "./public/shared.mjs";
+import { cities, get } from "./public/shared.mjs";
 import { air, reports } from "./air-sources.mjs";
-const plain = (s) =>
-  s
-    .replace(/<[^>]*>|&nbsp;|&#160;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-function rate(b, s, d, source) {
-  const buy = Number(b),
-    sell = Number(s),
-    day = d?.split(".").reverse().join("-");
-  if (!(buy > 0 && sell >= buy && sell < buy * 1.3 && day && day <= date()))
-    throw Error("Невідомий курс");
-  return { buy, sell, day, source };
-}
+import { plain, rate, fallbackRate } from "./public/rates.mjs";
+export { minfin } from "./public/rates.mjs";
 export function bank(html) {
   const t = plain(html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ""));
   const body = t.match(
@@ -32,24 +21,11 @@ export function bank(html) {
     "Ощадбанк",
   );
 }
-export function minfin(html) {
-  const table = html.match(
-    /Карткові курси\s*<\/h3>\s*<table[^>]*>([\s\S]*?)<\/table>/,
-  )?.[1];
-  const row = table?.match(/<tr>\s*<td>USD<\/td>([\s\S]*?)<\/tr>/)?.[1];
-  if (!row) throw Error("Немає USD");
-  const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(
-    (m) => plain(m[1]).split(" ")[0],
-  );
-  return rate(...cells.slice(0, 3), "Мінфін");
-}
 export async function usd() {
   try {
     return bank(await get("https://www.oschadbank.ua/currency-rate", false));
   } catch {
-    return minfin(
-      await get("https://minfin.com.ua/ua/company/oschadbank/currency/", false),
-    );
+    return fallbackRate();
   }
 }
 export function stations(html) {
@@ -124,14 +100,16 @@ export async function notice() {
 export async function refresh(previous = {}) {
   const data = {};
   await Promise.all(
-    Object.entries({ usd, fuel, notice, air, reports }).map(async ([key, fn]) => {
-      try {
-        data[key] = { value: await fn(), at: Date.now() };
-      } catch (e) {
-        console.warn(key, e.message);
-        data[key] = { ...previous[key], failed: true };
-      }
-    }),
+    Object.entries({ usd, fuel, notice, air, reports }).map(
+      async ([key, fn]) => {
+        try {
+          data[key] = { value: await fn(), at: Date.now() };
+        } catch (e) {
+          console.warn(key, e.message);
+          data[key] = { ...previous[key], failed: true };
+        }
+      },
+    ),
   );
   return data;
 }
