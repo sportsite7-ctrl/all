@@ -1,3 +1,4 @@
+import { fallbackRate } from "./rates.mjs";
 import { drawAir, refreshAir } from "./air.mjs";
 import {
   date,
@@ -33,16 +34,73 @@ const time = (m) =>
 const warn = (s) => '<div class="warn">' + s + "</div>";
 const link = (url, s) =>
   '<a target="_blank" rel="noopener" href="' + url + '">' + s + " ↗</a>";
+const marketKeys = ["usd", "fuel", "air", "reports", "notice"];
+function valid(key, v) {
+  if (!v) return false;
+  if (key === "usd")
+    return (
+      Number.isFinite(v.buy) &&
+      Number.isFinite(v.sell) &&
+      typeof v.day === "string"
+    );
+  if (key === "fuel")
+    return (
+      Array.isArray(v) &&
+      v.length >= 2 &&
+      v.length <= fuelCount &&
+      v.every(
+        (list) =>
+          Array.isArray(list) &&
+          list.every(
+            (s) =>
+              Array.isArray(s?.fuels) &&
+              s.fuels.length === 3 &&
+              s.fuels.every((f) => !f?.price || Number.isFinite(f.price)),
+          ),
+      )
+    );
+  if (key === "power")
+    return (
+      !!v.fact?.data &&
+      Object.values(v.fact.data).every((day) => day && typeof day === "object")
+    );
+  if (key === "air") return Array.isArray(v.rows) && v.rows.length === 3;
+  if (key === "reports") return Array.isArray(v);
+  if (key === "notice") return true;
+  return [
+    [v.daily, ["temperature_2m_max", "temperature_2m_min", "weather_code"]],
+    [v.hourly, ["temperature_2m", "weather_code"]],
+  ].every(
+    ([series, keys]) =>
+      Array.isArray(series?.time) &&
+      series.time.length &&
+      series.time.every((t) => typeof t === "string") &&
+      keys.every(
+        (k) =>
+          Array.isArray(series[k]) && series[k].length === series.time.length,
+      ),
+  );
+}
+const fuelCount = 3;
 function readCache() {
   try {
     const saved = JSON.parse(localStorage.poruch || "{}");
     if (saved && typeof saved === "object" && !Array.isArray(saved))
-      return saved;
+      return Object.fromEntries(
+        Object.entries(saved).filter(([key, x]) => valid(key, x?.value)),
+      );
   } catch {
     // A damaged cache can be replaced on the next refresh.
   }
   return {};
 }
+const queues = cities.map((_, i) => {
+  try {
+    return localStorage["queue" + i] || "";
+  } catch {
+    return "";
+  }
+});
 let data = readCache(),
   fuelCity = 0,
   busy = false,
@@ -122,7 +180,10 @@ function sky(i, d = 0) {
     w = x?.value,
     j = w?.daily.time.indexOf(days()[d]),
     ok = j >= 0;
-  const now = !d && w?.current?.time?.startsWith(date()),
+  const now =
+      !d &&
+      typeof w?.current?.time === "string" &&
+      w.current.time.startsWith(date()),
     [icon, label] = weather(
       now ? w.current.weather_code : ok ? w.daily.weather_code[j] : null,
     );
@@ -444,7 +505,7 @@ function power(d) {
     '<div class="grid">' +
     cities
       .map(([name], i) => {
-        const g = localStorage["queue" + i] || "",
+        const g = queues[i],
           slots = periods(all[key]?.[g]);
         let detail = !p
           ? missing("power")
@@ -618,78 +679,113 @@ document.onclick = (e) => {
   scrollTo(0, 0);
 };
 document.onchange = ({ target: t }) => {
-  if (t.dataset.queue != null)
-    localStorage["queue" + t.dataset.queue] = t.value;
+  if (t.dataset.queue != null) {
+    queues[t.dataset.queue] = t.value;
+    try {
+      localStorage["queue" + t.dataset.queue] = t.value;
+    } catch {
+      /* Session only. */
+    }
+  }
   if (t.id === "radius") radius = +t.value;
   if (t.id === "network") network = t.value;
   if (t.id === "available") available = t.checked;
   render();
 };
+
+async function fetchMarket() {
+  if (!location.hostname.endsWith("github.io")) return get("./api/data");
+  const path =
+    "https://raw.githubusercontent.com/sportsite7-ctrl/all/refs/heads/feed/state.json?t=";
+  const cached = await get(path + Math.floor(Date.now() / 300000)).catch(
+    () => null,
+  );
+  let result = cached?.data;
+  if (
+    !result?.air?.at ||
+    Date.now() - result.air.at > 300000 ||
+    result.usd?.failed ||
+    result.fuel?.failed
+  ) {
+    try {
+      const response = await fetch(
+        "https://api.github.com/repos/sportsite7-ctrl/all/contents/state.json?ref=feed",
+        {
+          headers: { Accept: "application/vnd.github.raw+json" },
+          signal: AbortSignal.timeout(5000),
+          cache: "no-store",
+        },
+      );
+      if (response.ok) {
+        const fresh = (await response.json()).data;
+        if (fresh?.air?.at > (result?.air?.at || 0)) result = fresh;
+      }
+    } catch {
+      // Retain the first response if GitHub's secondary endpoint is offline.
+    }
+  }
+  return result;
+}
+async function updateMarket() {
+  const result = await fetchMarket().catch(() => null);
+  for (const key of marketKeys) {
+    const item = result?.[key];
+    const previous = data[key];
+    if (!valid(key, item?.value) || !Number.isFinite(item.at))
+      data[key] = { ...previous, failed: true };
+    else if (!previous?.at || item.at >= previous.at) data[key] = item;
+  }
+  const usd = data.usd;
+  if (
+    usd.failed ||
+    !usd.value ||
+    Date.now() - usd.at > 300000 ||
+    usd.value.day !== date()
+  ) {
+    try {
+      const value = await fallbackRate();
+      if (!usd.value || value.day >= usd.value.day)
+        data.usd = { value, at: Date.now() };
+    } catch {
+      // Keep the dated card rate on screen when the second source fails.
+    }
+  }
+}
+async function updateSource(key, url) {
+  try {
+    const value = await get(url);
+    if (!valid(key, value)) throw Error("Неповні дані");
+    data[key] = { value, at: Date.now() };
+  } catch {
+    data[key] = { ...data[key], failed: true };
+  }
+}
 async function refresh() {
   if (busy) return;
   busy = true;
   $("#reload").className = "loading";
-  const jobs = {
-    power: powerURL,
-    w0: weatherURL(cities[0]),
-    w1: weatherURL(cities[1]),
-  };
-  await Promise.all(
-    [
-      ...Object.entries(jobs),
-      [
-        "market",
-        location.hostname.endsWith("github.io")
-          ? "https://raw.githubusercontent.com/sportsite7-ctrl/all/refs/heads/feed/state.json?t=" +
-            Math.floor(Date.now() / 300000)
-          : "./api/data",
-      ],
-    ].map(async ([k, url]) => {
-      try {
-        const r = await get(url);
-        if (k === "market") {
-          let m = r.data || r;
-          if (
-            location.hostname.endsWith("github.io") &&
-            (!m.air?.at || Date.now() - m.air.at > 300000)
-          ) {
-            try {
-              const latest = await fetch(
-                "https://api.github.com/repos/sportsite7-ctrl/all/contents/state.json?ref=feed",
-                {
-                  headers: { Accept: "application/vnd.github.raw+json" },
-                  signal: AbortSignal.timeout(5000),
-                  cache: "no-store",
-                },
-              );
-              if (latest.ok) {
-                const fresh = (await latest.json()).data;
-                if (fresh?.air?.at > (m.air?.at || 0)) m = fresh;
-              }
-            } catch {
-              // Keep the timestamped snapshot when the second source is unavailable.
-            }
-          }
-          if (!m.usd || !m.fuel) throw Error();
-          for (const id of ["usd", "fuel", "notice", "air", "reports"])
-            data[id] = m[id]?.value ? m[id] : { ...data[id], failed: true };
-        } else {
-          if (k === "power" ? !r.fact?.data : !r.daily?.time || !r.hourly?.time)
-            throw Error();
-          data[k] = { value: r, at: Date.now() };
-        }
-      } catch {
-        for (const id of k === "market"
-          ? ["fuel", "usd", "air", "reports"]
-          : [k])
-          data[id] = { ...data[id], failed: true };
-      }
-      if (!document.activeElement.matches("select")) render();
-    }),
-  );
-  busy = false;
-  $("#reload").className = "";
-  localStorage.poruch = JSON.stringify(data);
+  try {
+    const jobs = [
+      updateMarket(),
+      updateSource("power", powerURL),
+      ...cities.map((place, i) => updateSource("w" + i, weatherURL(place))),
+    ];
+    await Promise.allSettled(
+      jobs.map(async (job) => {
+        await job;
+        if (!document.activeElement?.matches("select")) render();
+        else drawAir(data);
+      }),
+    );
+    try {
+      localStorage.poruch = JSON.stringify(data);
+    } catch {
+      /* Storage may be unavailable. */
+    }
+  } finally {
+    busy = false;
+    $("#reload").className = "";
+  }
 }
 render();
 refresh();
@@ -703,12 +799,24 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
     drawAir();
     refreshAir();
+    refresh();
   }
 });
 setInterval(() => {
   if (!document.hidden) refresh();
 }, 300000);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refresh();
+
+const install = $("#install");
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  install.hidden = false;
+  install.onclick = async () => {
+    install.hidden = true;
+    await event.prompt();
+  };
 });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+window.addEventListener("appinstalled", () => {
+  install.hidden = true;
+});
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
